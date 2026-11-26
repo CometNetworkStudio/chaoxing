@@ -394,7 +394,7 @@ class Chaoxing:
         if login_with_cookies:
             logger.info("Logging in with cookies")
             SessionManager.update_cookies()
-            logger.debug(f"Logged in with cookies: {SessionManager.get_instance()._session.cookies}")
+            logger.debug("Logged in with cookies")
             if not self._validate_cookie_session():
                 logger.warning("Cookie 登录校验失败，尝试使用账号密码重新登录")
                 if self.account and self.account.username and self.account.password:
@@ -952,6 +952,13 @@ class Chaoxing:
                                     unit_scale=True, bar_format='{l_bar}{bar}| {n_fmt}/{total_fmt}', leave=False)
                     pbar.n = int(play_time)
                     pbar.refresh()
+
+                video_progress_cb = self.kwargs.get("on_video_progress")
+                if video_progress_cb is not None:
+                    try:
+                        video_progress_cb(_course, _job, int(play_time), int(duration), _type)
+                    except Exception as exc:
+                        logger.trace(f"视频进度回调失败: {exc}")
 
                 time.sleep(gc.THRESHOLD)
         finally:
@@ -1598,7 +1605,7 @@ class Chaoxing:
         except Exception as e:
             logger.trace(f"Setlog failed (non-critical): {e}")
 
-    def increase_chapter_learning_count(self, course, points, target_count):
+    def increase_chapter_learning_count(self, course, points, target_count, on_progress=None):
         """
         增加课程章节学习次数。
 
@@ -1657,5 +1664,7 @@ class Chaoxing:
 
                 total += 1
                 logger.info(f"章节学习次数进度: {total}/{target_count}")
+                if on_progress is not None:
+                    on_progress(course, total, target_count)
         logger.info(f"章节学习次数增加完成, 共完成: {total} 次")
         return StudyResult.SUCCESS

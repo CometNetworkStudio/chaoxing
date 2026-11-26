@@ -263,8 +263,15 @@ def init_chaoxing(common_config, tiku_config, config_path=None):
     return chaoxing
 
 
-def process_job(chaoxing: Chaoxing, course: dict, job: dict, job_info: dict, speed: float) -> StudyResult:
+def process_job(chaoxing: Chaoxing, course: dict, job: dict, job_info: dict, speed: float,
+                on_job=None) -> StudyResult:
     """处理单个任务点"""
+    if on_job is not None:
+        try:
+            on_job(course, job, job_info)
+        except Exception as exc:
+            logger.warning(f"任务点进度回调失败: {exc}")
+
     # 视频任务
     if job["type"] == "video":
         logger.trace(f"识别到视频任务, 任务章节: {course['title']} 任务ID: {job['jobid']}")
@@ -344,7 +351,8 @@ class ChapterTask:
 
 
 class JobProcessor:
-    def __init__(self, chaoxing: Chaoxing, tasks: list[ChapterTask], config: dict[str, Any]):
+    def __init__(self, chaoxing: Chaoxing, tasks: list[ChapterTask], config: dict[str, Any],
+                 on_task_done=None, on_job=None):
         """初始化任务处理器."""
         if "jobs" not in config or not config["jobs"]:
             config["jobs"] = 4
@@ -361,6 +369,17 @@ class JobProcessor:
         self.worker_num = config["jobs"]
         self.config = config
         self.retry_interval = config.get("retry_interval", 1.0)
+        self.on_task_done = on_task_done
+        self.on_job = on_job
+
+    def _notify_done(self, task: ChapterTask) -> None:
+        """通知外部一个章节已经进入终态（成功、失败、未开放或异常）。"""
+        if self.on_task_done is None:
+            return
+        try:
+            self.on_task_done(task)
+        except Exception as exc:
+            logger.warning(f"章节完成回调失败: {exc}")
 
     def run(self):
         for task in self.tasks:
@@ -387,17 +406,26 @@ class JobProcessor:
                 logger.info("Queue shut down")
                 return
 
-            task.result = process_chapter(self.chaoxing, task.course, task.point, self.speed)
+            try:
+                task.result = process_chapter(
+                    self.chaoxing, task.course, task.point, self.speed, on_job=self.on_job
+                )
+            except Exception as exc:
+                logger.error(f"处理章节异常: {task.course.get('title', '')} - {task.point.get('title', '')}: {exc}")
+                traceback.print_exc()
+                task.result = ChapterResult.ERROR
 
             match task.result:
                 case ChapterResult.SUCCESS:
                     logger.debug("Task success: {} - {}", task.course["title"], task.point["title"])
+                    self._notify_done(task)
                     self.task_queue.task_done()
                     logger.debug(f"unfinished task: {self.task_queue.unfinished_tasks}")
 
                 case ChapterResult.NOT_OPEN:
                     if self.config["notopen_action"] == "continue":
                         logger.warning("章节未开启: {} - {}, 正在跳过", task.course["title"], task.point["title"])
+                        self._notify_done(task)
                         self.task_queue.task_done()
                         continue
 
@@ -407,6 +435,7 @@ class JobProcessor:
                             "章节未开启: {} - {} 可能由于上一章节的章节检测未完成, 也可能由于该章节因为时效已关闭，"
                             "请手动检查完成并提交再重试。或者在配置中配置(自动跳过关闭章节/开启题库并启用提交)"
                             , task.course["title"], task.point["title"])
+                        self._notify_done(task)
                         self.task_queue.task_done()
                         continue
 
@@ -421,6 +450,7 @@ class JobProcessor:
                     if task.tries >= self.max_tries:
                         logger.error("任务重试次数达到上限: {} - {}", task.course["title"], task.point["title"])
                         self.failed_tasks.append(task)
+                        self._notify_done(task)
                         self.task_queue.task_done()
                         continue
                     self.retry_queue.put(task)
@@ -428,6 +458,7 @@ class JobProcessor:
                 case _:
                     logger.error("任务 {} 的状态无效 {}", task.result, task.point["title"])
                     self.failed_tasks.append(task)
+                    self._notify_done(task)
                     self.task_queue.task_done()
 
     @log_error
@@ -444,7 +475,8 @@ class JobProcessor:
             pass
 
 
-def process_chapter(chaoxing: Chaoxing, course: dict[str, Any], point: dict[str, Any], speed: float) -> ChapterResult:
+def process_chapter(chaoxing: Chaoxing, course: dict[str, Any], point: dict[str, Any], speed: float,
+                    on_job=None) -> ChapterResult:
     """处理单个章节"""
     logger.info(f'当前章节: {point["title"]}')
     if point["has_finished"]:
@@ -468,7 +500,7 @@ def process_chapter(chaoxing: Chaoxing, course: dict[str, Any], point: dict[str,
 
     job_results: list[StudyResult] = []
     for job in jobs:
-        result = process_job(chaoxing, course, job, job_info, speed)
+        result = process_job(chaoxing, course, job, job_info, speed, on_job=on_job)
         job_results.append(result)
 
     for result in job_results:

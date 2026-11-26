@@ -12,5 +12,9 @@ tqdm>=4.67.1
 httpx[socks]>=0.28.1
 urllib3>=2.5.0
 chardet>=3.0.2,<6.0.0
-ddddocr>=1.6.1
+typing_extensions>=4.8.0
 tenacity>=8.2.0
+
+# 可选：自动验证码识别，安装后遇到验证码会尝试自动通过
+# 默认不安装，避免平台安装依赖时被 ddddocr 拖慢或失败
+# pip install -r requirements-captcha.txt

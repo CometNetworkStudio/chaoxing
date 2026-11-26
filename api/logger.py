@@ -1,3 +1,4 @@
+import os
 import sys
 
 from loguru import logger
@@ -35,4 +36,6 @@ def tqdm_sink(msg):
 
 logger.remove()
 logger.add(tqdm_sink, colorize=True, enqueue=True)
-logger.add("chaoxing.log", rotation="10 MB", level="TRACE")
+# 平台任务由适配器转发日志到 OmniTask 事件，不再写本地日志文件。
+if not os.environ.get("OMNITASK_TASK_ID"):
+    logger.add("chaoxing.log", rotation="10 MB", level="TRACE")
