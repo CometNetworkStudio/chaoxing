@@ -188,7 +188,7 @@
           },
           {
             "key": "total",
-            "label": "章节",
+            "label": "章节数",
             "type": "number"
           },
           {
@@ -210,7 +210,7 @@
           },
           {
             "key": "status",
-            "label": "状态",
+            "label": "执行结果",
             "type": "chip",
             "important": true
           }
@@ -263,7 +263,7 @@
           },
           {
             "key": "status",
-            "label": "状态",
+            "label": "执行结果",
             "type": "chip",
             "important": true
           }
@@ -350,7 +350,8 @@
         "label": "进度",
         "type": "progress",
         "important": true,
-        "sort": "number"
+        "sort": "number",
+        "hide_when_empty": true
       },
       {
         "key": "chapters",
@@ -360,13 +361,13 @@
       },
       {
         "key": "done",
-        "label": "已完成",
+        "label": "已完成章节",
         "type": "number",
         "sort": "number"
       },
       {
         "key": "status",
-        "label": "状态",
+        "label": "课程状态",
         "type": "chip",
         "important": true
       },

@@ -613,15 +613,20 @@ def _course_progress(chaoxing, course) -> dict:
     points = point_list.get("points") or []
     total = len(points)
     done = sum(1 for point in points if point.get("has_finished"))
-    percent = int(done * 100 / total) if total else 0
-    if total and done >= total:
+    if total == 0:
+        return {
+            "progress": "",
+            "chapters": "0",
+            "done": "0",
+            "status": "暂无章节:grey",
+        }
+    percent = int(done * 100 / total)
+    if done >= total:
         status = "已完成:success"
     elif done:
         status = "进行中:primary"
-    elif total:
-        status = "未开始:grey"
     else:
-        status = ""
+        status = "未开始:grey"
     return {
         "progress": f"{percent}%",
         "chapters": str(total),
@@ -649,7 +654,12 @@ def courses(ctx):
                 return key, _course_progress(chaoxing, course)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("读取课程进度失败: {}: {}", course.get("title", ""), exc)
-                return key, {}
+                return key, {
+                    "progress": "",
+                    "chapters": "",
+                    "done": "",
+                    "status": "读取失败:error",
+                }
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             for key, value in pool.map(fetch, all_courses):
@@ -670,7 +680,7 @@ def courses(ctx):
             "progress": "",
             "chapters": "",
             "done": "",
-            "status": "",
+            "status": "未计算:grey",
         }
         fields.update(progress_map.get((course_id, clazz_id), {}))
         items.append({"key": course_key, "fields": fields})
