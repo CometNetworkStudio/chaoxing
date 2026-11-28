@@ -90,6 +90,7 @@
           "label": "答错自动重做",
           "type": "switch",
           "default": false,
+          "advanced": true,
           "help": "仅章节检测答错后重做；只允许作答一次的课程不要开启"
         },
         {
@@ -97,6 +98,7 @@
           "label": "最大重做次数",
           "type": "number",
           "default": 3,
+          "advanced": true,
           "min": 1,
           "max": 10,
           "step": 1
@@ -106,6 +108,7 @@
           "label": "题库",
           "type": "text",
           "default": "",
+          "advanced": true,
           "placeholder": "留空=不用题库",
           "help": "可选 TikuYanxi、TikuGo、TikuLike、TikuAdapter、AI、SiliconFlow，多个用逗号分隔"
         },
@@ -114,6 +117,7 @@
           "label": "提交答案",
           "type": "switch",
           "default": false,
+          "advanced": true,
           "help": "题库覆盖率达到最低覆盖率后提交；关闭则只保存答案"
         },
         {
@@ -121,6 +125,7 @@
           "label": "最低题库覆盖率",
           "type": "number",
           "default": 0.9,
+          "advanced": true,
           "min": 0,
           "max": 1,
           "step": 0.05
@@ -130,6 +135,7 @@
           "label": "搜题间隔(秒)",
           "type": "number",
           "default": 1,
+          "advanced": true,
           "min": 0,
           "step": 0.5
         },
@@ -138,6 +144,7 @@
           "label": "AI 端点",
           "type": "text",
           "default": "",
+          "advanced": true,
           "help": "AI / 硅基流动使用；留空使用默认"
         },
         {
@@ -145,6 +152,7 @@
           "label": "AI 模型",
           "type": "text",
           "default": "",
+          "advanced": true,
           "help": "AI / 硅基流动使用；留空使用默认"
         },
         {
@@ -152,6 +160,7 @@
           "label": "题库地址",
           "type": "text",
           "default": "",
+          "advanced": true,
           "help": "TikuAdapter 使用"
         },
         {
@@ -159,13 +168,15 @@
           "label": "检查大模型连接",
           "type": "switch",
           "default": false,
+          "advanced": true,
           "help": "仅 AI / 硅基流动；失败时直接报错"
         },
         {
           "key": "verbose",
           "label": "调试日志",
           "type": "switch",
-          "default": false
+          "default": false,
+          "advanced": true
         },
         {
           "key": "limit",
@@ -273,39 +284,74 @@
   ],
   "credentials": [
     {
+      "key": "auth_method",
+      "label": "登录方式",
+      "type": "select",
+      "default": "password",
+      "ui_only": true,
+      "options": [
+        {
+          "label": "账号密码",
+          "value": "password"
+        },
+        {
+          "label": "Cookie",
+          "value": "cookie"
+        }
+      ]
+    },
+    {
       "key": "username",
       "label": "账号",
       "type": "text",
-      "help": "账号密码登录时填写；使用 Cookie 时可留空"
+      "required": true,
+      "show_if": {
+        "key": "auth_method",
+        "equals": "password"
+      },
+      "help": "账号密码登录时填写"
     },
     {
       "key": "password",
       "label": "密码",
       "type": "password",
-      "help": "账号密码登录时填写；使用 Cookie 时可留空"
+      "required": true,
+      "show_if": {
+        "key": "auth_method",
+        "equals": "password"
+      },
+      "help": "账号密码登录时填写"
     },
     {
       "key": "cookie",
       "label": "Cookie",
       "type": "cookie",
-      "help": "填写后优先使用 Cookie；可只填这一项"
+      "required": true,
+      "show_if": {
+        "key": "auth_method",
+        "equals": "cookie"
+      },
+      "help": "选择 Cookie 登录时填写"
     },
     {
       "key": "tiku_token",
       "label": "题库 Token",
       "type": "token",
+      "advanced": true,
       "help": "言溪 / LIKE 题库使用"
     },
     {
       "key": "tiku_api_key",
       "label": "题库 API Key",
       "type": "password",
+      "advanced": true,
       "help": "AI / 硅基流动使用"
     },
     {
       "key": "go_authorization",
       "label": "GO题 Token",
       "type": "token",
+      "advanced": true,
       "help": "GO题可选；不填也能尝试查询"
     }
   ],
