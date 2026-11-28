@@ -26,6 +26,7 @@ from api.cookies import save_cookies, use_cookies
 from api.decode import (
     decode_course_list,
     decode_course_point,
+    decode_course_progress,
     decode_course_card,
     decode_course_folder,
     decode_questions_info,
@@ -607,7 +608,9 @@ class Chaoxing:
 
         logger.trace(f"原始章节列表内容:\n{_resp.text}")
         logger.info("课程章节读取成功...")
-        return decode_course_point(_resp.text)
+        course_point = decode_course_point(_resp.text)
+        course_point["job_progress"] = decode_course_progress(_resp.text)
+        return course_point
 
     def get_job_list(self, course: dict, point: dict) -> tuple[list[dict], dict]:
         _session = SessionManager.get_session()

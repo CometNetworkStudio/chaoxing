@@ -108,6 +108,36 @@ def decode_course_point(html_text: str) -> Dict[str, Any]:
     return course_point
 
 
+def decode_course_progress(html_text: str) -> Dict[str, int]:
+    """
+    解析课程页顶部的任务点完成情况。
+
+    Returns:
+        {"done": 已完成任务点数, "total": 任务点总数, "percent": 完成百分比}
+        无法解析时返回空字典。
+    """
+    soup = BeautifulSoup(html_text, "lxml")
+    head = soup.select_one(".xs_head_name")
+    if not head:
+        return {}
+
+    text = re.sub(r"\s+", " ", head.get_text(" ", strip=True))
+    match = re.search(r"已完成任务点\s*[:：]\s*(\d+)\s*/\s*(\d+)", text)
+    if not match:
+        return {}
+
+    done = int(match.group(1))
+    total = int(match.group(2))
+    if total <= 0:
+        return {}
+
+    return {
+        "done": done,
+        "total": total,
+        "percent": min(100, int(done * 100 / total)),
+    }
+
+
 def _extract_points_from_chapter(chapter_unit) -> List[Dict[str, Any]]:
     """
     从章节单元中提取章节点信息

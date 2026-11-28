@@ -620,10 +620,13 @@ def _course_progress(chaoxing, course) -> dict:
             "done": "0",
             "status": "暂无章节:grey",
         }
-    percent = int(done * 100 / total)
-    if done >= total:
+    job_progress = point_list.get("job_progress") or {}
+    percent = job_progress.get("percent")
+    if percent is None:
+        percent = int(done * 100 / total)
+    if percent >= 100:
         status = "已完成:success"
-    elif done:
+    elif percent > 0:
         status = "进行中:primary"
     else:
         status = "未开始:grey"
