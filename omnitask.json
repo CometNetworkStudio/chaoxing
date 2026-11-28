@@ -347,7 +347,7 @@
       },
       {
         "key": "progress",
-        "label": "进度",
+        "label": "章节进度",
         "type": "progress",
         "important": true,
         "sort": "number",
@@ -367,7 +367,7 @@
       },
       {
         "key": "status",
-        "label": "课程状态",
+        "label": "章节状态",
         "type": "chip",
         "important": true
       },
