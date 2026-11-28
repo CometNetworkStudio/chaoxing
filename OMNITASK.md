@@ -19,15 +19,18 @@
 
 ## 凭据
 
+添加凭据时先选择登录方式：
+
 | key | 说明 |
 |---|---|
+| `auth_method` | 登录方式，账号密码或 Cookie，二选一 |
 | `username` / `password` | 账号密码登录 |
-| `cookie` | Cookie 登录，填写后优先使用 |
-| `tiku_token` | 言溪 / LIKE 题库 Token |
-| `tiku_api_key` | AI / 硅基流动 API Key |
-| `go_authorization` | GO题可选 Token |
+| `cookie` | Cookie 登录 |
+| `tiku_token` | 言溪 / LIKE 题库 Token，位于高级 |
+| `tiku_api_key` | AI / 硅基流动 API Key，位于高级 |
+| `go_authorization` | GO题可选 Token，位于高级 |
 
-账号密码和 Cookie 至少提供一种。
+账号密码和 Cookie 只需填写一组。题库与 API 配置在「高级」里。
 
 ## 主要参数
 
