@@ -780,7 +780,7 @@ def study_tasks(ctx) -> None:
 
     def ai_chat(messages, model=""):
         if not has_ai:
-            raise RuntimeError("该任务需要 AI API 凭据，请在 OmniTask 凭据页添加或领取共享口令")
+            raise RuntimeError("该任务需要 AI API 凭据，请先在 OmniTask 凭据页添加")
         return ctx.ai.chat(messages, model=model)
 
     total = len(candidates)
