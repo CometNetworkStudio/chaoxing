@@ -18,15 +18,12 @@ from typing import Any
 import requests
 from bs4 import BeautifulSoup
 from PIL import Image, ImageDraw, ImageFont
-from openai import OpenAI
 
 from api.logger import logger
 
 AI_EVAL_HOST = "https://mooc2-ans.chaoxing.com"
 UPLOAD_URL = "https://mooc1.chaoxing.com/upload-ans/upload/uploadNew"
 MERMAID_INK = "https://mermaid.ink/img"
-DEFAULT_AI_BASE_URL = "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1"
-DEFAULT_AI_MODEL = "qwen3.7-flash"
 FONT_CANDIDATES = [
     r"C:\Windows\Fonts\msyh.ttc",
     r"C:\Windows\Fonts\simhei.ttf",
@@ -71,39 +68,12 @@ Assignment requirements:
 """
 
 
-def generate_mermaid_with_ai(
-    title: str,
-    requirement: str,
-    api_key: str,
-    base_url: str = DEFAULT_AI_BASE_URL,
-    model: str = DEFAULT_AI_MODEL,
-) -> str:
-    """让 OpenAI 兼容模型生成 Mermaid 代码。"""
-    if not api_key:
-        raise RuntimeError("未配置 AI API Key")
-    client = OpenAI(api_key=api_key, base_url=base_url or DEFAULT_AI_BASE_URL, timeout=120)
+def generate_mermaid_with_ai(title: str, requirement: str, chat, model: str = "") -> str:
+    """通过 OmniTask AI 网关生成 Mermaid 代码。"""
+    if not callable(chat):
+        raise RuntimeError("当前任务未绑定 AI API 凭据")
     messages = [{"role": "user", "content": MERMAID_PROMPT.format(title=title, requirement=requirement)}]
-    try:
-        completion = client.chat.completions.create(
-            model=model or DEFAULT_AI_MODEL,
-            messages=messages,
-            extra_body={"enable_thinking": True},
-            stream=True,
-        )
-    except Exception:
-        completion = client.chat.completions.create(
-            model=model or DEFAULT_AI_MODEL,
-            messages=messages,
-            stream=True,
-        )
-    parts: list[str] = []
-    for chunk in completion:
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta
-        if getattr(delta, "content", None):
-            parts.append(delta.content)
-    text = "".join(parts).strip()
+    text = str(chat(messages, model=model) or "").strip()
     text = re.sub(r"^```(?:mermaid)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text).strip()
     for marker in ("mindmap", "graph ", "flowchart "):
@@ -305,9 +275,8 @@ def submit_image_practice(
     session: requests.Session,
     study_url: str,
     workdir: Path | None = None,
-    ai_api_key: str = "",
-    ai_base_url: str = DEFAULT_AI_BASE_URL,
-    ai_model: str = DEFAULT_AI_MODEL,
+    chat=None,
+    model: str = "",
 ) -> dict[str, Any]:
     """提交一个 lib1 图片类 AI 实践，返回分数和记录 ID。"""
     page = session.get(study_url, timeout=30, allow_redirects=True)
@@ -341,9 +310,9 @@ def submit_image_practice(
     title = str(data.get("title") or "")
     requirement = str(data.get("requirement") or "")
     source = "template"
-    if ai_api_key and ("思维导图" in title or "mindmap" in f"{title} {requirement}".lower()):
+    if callable(chat) and ("思维导图" in title or "mindmap" in f"{title} {requirement}".lower()):
         try:
-            code = generate_mermaid_with_ai(title, requirement, ai_api_key, ai_base_url, ai_model)
+            code = generate_mermaid_with_ai(title, requirement, chat, model=model)
             (workdir / f"omnitask-mindmap-{int(time.time())}.mmd").write_text(code, encoding="utf-8")
             render_mermaid_png(code, image_path)
             source = "mermaid"

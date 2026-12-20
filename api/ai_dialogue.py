@@ -15,7 +15,6 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import requests
-from openai import OpenAI
 
 from api.logger import logger
 
@@ -25,8 +24,6 @@ INIT_URL = f"{AI_HOST}/mooc2-ans/ai-evaluate/v2/answer/init"
 SUBMIT_URL = f"{AI_HOST}/mooc2-ans/ai-evaluate/v2/answer/submit"
 CHAT_URL = f"{AI_HOST}/ai-ans/ai-evaluate/v2/scene-chat"
 EVAL_URL = f"{AI_HOST}/ai-ans/ai-evaluate/v2/evaluate/stream"
-DEFAULT_AI_BASE_URL = "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1"
-DEFAULT_AI_MODEL = "qwen3.7-flash"
 
 DIALOGUE_SYSTEM_PROMPT = """你是正在完成超星学习通「AI实践-情景对话」任务的大学生。
 请根据任务标题、任务要求、场景设定和已有对话，替学生角色写一段自然、观点明确、条理清晰的发言。
@@ -197,26 +194,10 @@ def _send_message(
         return "".join(parts).strip()
 
 
-def _chat_text(messages: list[dict], api_key: str, base_url: str, model: str) -> str:
-    client = OpenAI(api_key=api_key, base_url=base_url or DEFAULT_AI_BASE_URL, timeout=120)
-    kwargs: dict[str, Any] = {
-        "model": model or DEFAULT_AI_MODEL,
-        "messages": messages,
-        "stream": True,
-        "temperature": 0.7,
-    }
-    try:
-        completion = client.chat.completions.create(**kwargs, extra_body={"enable_thinking": False})
-    except Exception:
-        completion = client.chat.completions.create(**kwargs)
-    parts: list[str] = []
-    for chunk in completion:
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta
-        if getattr(delta, "content", None):
-            parts.append(delta.content)
-    return "".join(parts).strip()
+def _chat_text(messages: list[dict], chat, model: str) -> str:
+    if not callable(chat):
+        raise RuntimeError("当前任务未绑定 AI API 凭据")
+    return str(chat(messages, model=model) or "").strip()
 
 
 def _history_lines(history: list[dict], limit: int = 16) -> str:
@@ -234,8 +215,7 @@ def _history_lines(history: list[dict], limit: int = 16) -> str:
 def _generate_reply_with_ai(
     info: dict,
     history: list[dict],
-    api_key: str,
-    base_url: str,
+    chat,
     model: str,
 ) -> str:
     prompt = (
@@ -251,7 +231,7 @@ def _generate_reply_with_ai(
         {"role": "system", "content": DIALOGUE_SYSTEM_PROMPT},
         {"role": "user", "content": prompt},
     ]
-    text = _chat_text(messages, api_key, base_url, model)
+    text = _chat_text(messages, chat, model)
     text = re.sub(r"^(?:我|学生|答)\s*[:：]\s*", "", text)
     text = re.sub(r"^[“\"']+|[”\"']+$", "", text).strip()
     if not text:
@@ -415,15 +395,14 @@ def _submit_and_evaluate(
 def submit_dialogue_practice(
     session: requests.Session,
     study_url: str,
-    ai_api_key: str = "",
-    ai_base_url: str = DEFAULT_AI_BASE_URL,
-    ai_model: str = DEFAULT_AI_MODEL,
+    chat=None,
+    model: str = "",
     turns: int = 0,
     workdir: Any = None,
 ) -> dict[str, Any]:
     """完成一个文本情景对话 AI 实践，返回分数与记录 ID。"""
-    if not str(ai_api_key or "").strip():
-        raise RuntimeError("情景对话 AI 实践必须配置凭据 ai_api_key，用于调用 AI 模型生成回复")
+    if not callable(chat):
+        raise RuntimeError("情景对话 AI 实践必须绑定 AI API 凭据，用于调用 OmniTask AI 网关生成回复")
     page = session.get(study_url, timeout=30, allow_redirects=True)
     final_url = page.url
     if "situationalDialogue" not in final_url:
@@ -464,9 +443,8 @@ def submit_dialogue_practice(
             reply = _generate_reply_with_ai(
                 data,
                 messages,
-                ai_api_key,
-                ai_base_url,
-                ai_model,
+                chat,
+                model,
             )
         except Exception as exc:  # noqa: BLE001
             raise RuntimeError(f"AI 生成情景对话回复失败: {exc}") from exc

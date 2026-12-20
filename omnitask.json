@@ -286,6 +286,10 @@
       "id": "study_tasks",
       "name": "刷任务",
       "description": "读取课程专题任务，预览或完成 AI 实践等计划。",
+      "ai": {
+        "required": true,
+        "format": "openai"
+      },
       "params": [
         {
           "key": "course_ids",
@@ -332,23 +336,15 @@
           "label": "只预览不提交",
           "type": "switch",
           "default": true,
-          "help": "关闭后提交图片类和文本情景对话 AI 实践（情景对话必须配置 ai_api_key）；其他类型会返回未支持"
-        },
-        {
-          "key": "ai_base_url",
-          "label": "AI 接口地址",
-          "type": "text",
-          "default": "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1",
-          "advanced": true,
-          "help": "OpenAI 兼容接口，留空使用默认"
+          "help": "关闭后提交 AI 实践；执行前需在任务中选择 OpenAI 兼容格式的 AI API 凭据"
         },
         {
           "key": "ai_model",
           "label": "AI 模型",
           "type": "text",
-          "default": "qwen3.7-flash",
+          "default": "",
           "advanced": true,
-          "help": "留空使用默认模型"
+          "help": "留空使用 AI API 凭据中的默认模型"
         },
         {
           "key": "dialogue_turns",
@@ -440,13 +436,6 @@
       "type": "password",
       "advanced": true,
       "help": "AI / 硅基流动使用"
-    },
-    {
-      "key": "ai_api_key",
-      "label": "AI API Key",
-      "type": "password",
-      "advanced": true,
-      "help": "OpenAI 兼容接口，用于生成 AI 实践内容；情景对话类 AI 实践必须填写"
     },
     {
       "key": "go_authorization",

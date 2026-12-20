@@ -776,6 +776,13 @@ def study_tasks(ctx) -> None:
         return
 
     session = task_engine.task_session()
+    has_ai = bool(getattr(ctx, "has_ai", False))
+
+    def ai_chat(messages, model=""):
+        if not has_ai:
+            raise RuntimeError("该任务需要 AI API 凭据，请在 OmniTask 凭据页添加或领取共享口令")
+        return ctx.ai.chat(messages, model=model)
+
     total = len(candidates)
     rows: list[dict] = []
     with _EMIT_LOCK:
@@ -820,25 +827,21 @@ def study_tasks(ctx) -> None:
                 response = session.get(study_url, timeout=30, allow_redirects=True)
                 final_url = response.url
                 workdir = Path(os.getenv("OMNITASK_WORKDIR") or ".")
-                ai_api_key = _as_text((ctx.credentials or {}).get("ai_api_key"))
-                ai_base_url = _as_text(ctx.params.get("ai_base_url"), ai_practice.DEFAULT_AI_BASE_URL)
-                ai_model = _as_text(ctx.params.get("ai_model"), ai_practice.DEFAULT_AI_MODEL)
+                ai_model = _as_text(ctx.params.get("ai_model"))
                 if "/ai-evaluate/v2/answer" in final_url:
                     outcome = ai_practice.submit_image_practice(
                         session,
                         study_url,
                         workdir=workdir,
-                        ai_api_key=ai_api_key,
-                        ai_base_url=ai_base_url,
-                        ai_model=ai_model,
+                        chat=ai_chat,
+                        model=ai_model,
                     )
                 elif "situationalDialogue" in final_url:
                     outcome = ai_dialogue.submit_dialogue_practice(
                         session,
                         study_url,
-                        ai_api_key=ai_api_key,
-                        ai_base_url=ai_base_url,
-                        ai_model=ai_model,
+                        chat=ai_chat,
+                        model=ai_model,
                         turns=_as_int(ctx.params.get("dialogue_turns"), 0, 0, 8),
                         workdir=workdir,
                     )
