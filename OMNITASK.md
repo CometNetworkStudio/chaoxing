@@ -14,8 +14,11 @@
 |---|---|---|
 | `study` | 刷课 | 完成视频、音频、文档、阅读、章节检测、直播任务点 |
 | `learning_count` | 增加学习次数 | 按章节轮询访问，增加章节学习次数 |
+| `study_tasks` | 刷任务 | 读取课程专题任务，预览或完成 AI 实践计划 |
 
-平台页的课程列表由 `@listing` 提供，列出来自 `get_course_list()`。进度按课程任务点完成数计算，已完成章节数单独统计。
+平台页的课程列表由 `@listing` 提供，列出来自 `get_course_list()`。进度按课程任务点完成数计算，已完成章节数单独统计。任务视图由 `@listing("tasks")` 提供，按专题展开课程计划。
+
+AI 实践支持两类：lib1 图片类（作品上传/思维导图）和 lib0 文本情景对话。情景对话必须配置凭据 `ai_api_key`，用于调用 OpenAI 兼容模型生成学生回复；未配置密钥时拒绝执行且不会创建作答记录。
 
 ## 凭据
 
@@ -28,6 +31,7 @@
 | `cookie` | Cookie 登录 |
 | `tiku_token` | 言溪 / LIKE 题库 Token，位于高级 |
 | `tiku_api_key` | AI / 硅基流动 API Key，位于高级 |
+| `ai_api_key` | AI 实践模型 API Key，位于高级；情景对话必须填写 |
 | `go_authorization` | GO题可选 Token，位于高级 |
 
 账号密码和 Cookie 只需填写一组。题库与 API 配置在「高级」里。
@@ -49,6 +53,16 @@
 
 - `course_ids` 课程
 - `target_count` 每门课程目标次数，每次访问约停留 30 秒
+
+`study_tasks`：
+
+- `course_ids` 课程，支持 `课程ID` 或 `课程ID:班级ID`
+- `plan_keys` 指定任务计划，多个用逗号分隔
+- `plan_types` 未指定任务时按类型筛选，默认 `AI实践`
+- `limit` 最多任务数，0 为不限
+- `dry_run` 只预览不提交，默认开启
+- `ai_base_url` / `ai_model` AI 接口地址与模型
+- `dialogue_turns` 情景对话发送的学生回复轮数，0 为按任务要求自动判断
 
 ## 安全与工作区
 

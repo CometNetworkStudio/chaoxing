@@ -12,11 +12,13 @@ import os
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from omnitask_sdk import action, listing, serve
 from omnitask_sdk.context import CancelledError
 
 import api.base as base
+from api import ai_dialogue, ai_practice, task_engine
 from api.answer import DummyTiku, Tiku
 from api.logger import logger
 
@@ -688,6 +690,190 @@ def courses(ctx):
         fields.update(progress_map.get((course_id, clazz_id), {}))
         items.append({"key": course_key, "fields": fields})
     return items
+
+
+@listing("tasks")
+def tasks(ctx):
+    _configure_logging(None, False)
+    _apply_proxy()
+    _COOKIE_TEXT["value"] = ""
+    chaoxing, use_cookie = _create_chaoxing(ctx, DummyTiku())
+    _login(ctx, chaoxing, use_cookie)
+
+    courses = _select_courses(chaoxing.get_course_list(), _as_text(ctx.params.get("course_ids")))
+    rows: list[dict] = []
+    for course in courses:
+        course_id = str(course.get("courseId", ""))
+        clazz_id = str(course.get("clazzId", ""))
+        try:
+            plans = task_engine.list_plans(course_id, clazz_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("读取任务计划失败: {}: {}", course.get("title", ""), exc)
+            continue
+        for item in plans:
+            item["fields"]["course_id"] = course_id
+            item["fields"]["class_id"] = clazz_id
+            item["fields"]["course_key"] = f"{course_id}:{clazz_id}"
+            item["fields"]["course_name"] = _as_text(course.get("title"))
+            rows.append(item)
+    return rows
+
+
+@action("study_tasks")
+def study_tasks(ctx) -> None:
+    chaoxing = _prepare(ctx, need_tiku=False)
+    courses = _select_courses(chaoxing.get_course_list(), _as_text(ctx.params.get("course_ids")))
+    if not courses:
+        with _EMIT_LOCK:
+            ctx.log("没有可处理的课程", "warn")
+        ctx.result = []
+        return
+
+    plan_types = {
+        item.strip()
+        for item in _as_text(ctx.params.get("plan_types"), "AI实践").split(",")
+        if item.strip()
+    }
+    selected_keys = {
+        item.strip()
+        for item in _as_text(ctx.params.get("plan_keys")).split(",")
+        if item.strip()
+    }
+    limit = _as_int(ctx.params.get("limit"), 1, 0)
+    dry_run = _truthy(ctx.params.get("dry_run"), True)
+
+    candidates: list[dict] = []
+    for course in courses:
+        course_id = str(course.get("courseId", ""))
+        clazz_id = str(course.get("clazzId", ""))
+        with _EMIT_LOCK:
+            ctx.log(f"读取任务计划: {course.get('title', '')}")
+        try:
+            plans = task_engine.list_plans(course_id, clazz_id)
+        except Exception as exc:  # noqa: BLE001
+            with _EMIT_LOCK:
+                ctx.log(f"读取任务计划失败: {course.get('title', '')}: {exc}", "warn")
+            continue
+        for item in plans:
+            fields = item["fields"]
+            if fields.get("finished") == "true":
+                continue
+            if selected_keys and item["key"] not in selected_keys:
+                continue
+            if not selected_keys and plan_types and fields.get("plan_type_name") not in plan_types:
+                continue
+            fields["course_name"] = _as_text(course.get("title"))
+            candidates.append(item)
+            if limit > 0 and len(candidates) >= limit:
+                break
+        if limit > 0 and len(candidates) >= limit:
+            break
+
+    if not candidates:
+        with _EMIT_LOCK:
+            ctx.log("没有匹配的待办任务", "warn")
+        ctx.result = []
+        return
+
+    session = task_engine.task_session()
+    total = len(candidates)
+    rows: list[dict] = []
+    with _EMIT_LOCK:
+        ctx.step("tasks", "处理任务", "running")
+    for index, item in enumerate(candidates, start=1):
+        if ctx.canceled:
+            raise CancelledError("任务已取消")
+        fields = item["fields"]
+        label = f"{fields.get('task_name', '')} / {fields.get('name', '')}"
+        with _EMIT_LOCK:
+            ctx.progress_of(index - 1, total, label, unit="个")
+        try:
+            study_url = task_engine.get_to_study_url(
+                session,
+                fields.get("encrypt_task_user_id", ""),
+                fields.get("encrypt_plan_id", ""),
+            )
+            if not study_url:
+                raise RuntimeError("未返回任务学习链接")
+            if dry_run:
+                response = session.get(study_url, timeout=30, allow_redirects=True)
+                final_url = response.url
+                kind = "未知"
+                if "situationalDialogue" in final_url:
+                    kind = "情景对话"
+                elif "/ai-evaluate/v2/answer" in final_url:
+                    kind = "AI实践作答页"
+                elif "think-ladder" in final_url:
+                    kind = "思维阶梯"
+                rows.append({
+                    "course": fields.get("course_name", ""),
+                    "task": fields.get("task_name", ""),
+                    "plan": fields.get("name", ""),
+                    "type": fields.get("plan_type_name", ""),
+                    "score": "",
+                    "status": f"预览:{kind}",
+                    "detail": final_url,
+                })
+                with _EMIT_LOCK:
+                    ctx.log(f"预览任务: {label} -> {kind}")
+            else:
+                response = session.get(study_url, timeout=30, allow_redirects=True)
+                final_url = response.url
+                workdir = Path(os.getenv("OMNITASK_WORKDIR") or ".")
+                ai_api_key = _as_text((ctx.credentials or {}).get("ai_api_key"))
+                ai_base_url = _as_text(ctx.params.get("ai_base_url"), ai_practice.DEFAULT_AI_BASE_URL)
+                ai_model = _as_text(ctx.params.get("ai_model"), ai_practice.DEFAULT_AI_MODEL)
+                if "/ai-evaluate/v2/answer" in final_url:
+                    outcome = ai_practice.submit_image_practice(
+                        session,
+                        study_url,
+                        workdir=workdir,
+                        ai_api_key=ai_api_key,
+                        ai_base_url=ai_base_url,
+                        ai_model=ai_model,
+                    )
+                elif "situationalDialogue" in final_url:
+                    outcome = ai_dialogue.submit_dialogue_practice(
+                        session,
+                        study_url,
+                        ai_api_key=ai_api_key,
+                        ai_base_url=ai_base_url,
+                        ai_model=ai_model,
+                        turns=_as_int(ctx.params.get("dialogue_turns"), 0, 0, 8),
+                        workdir=workdir,
+                    )
+                else:
+                    raise RuntimeError("当前版本只支持 lib1 图片类 AI 实践和文本情景对话")
+                score = outcome.get("score")
+                extra = f" turns={outcome.get('turns')}" if outcome.get("turns") is not None else ""
+                rows.append({
+                    "course": fields.get("course_name", ""),
+                    "task": fields.get("task_name", ""),
+                    "plan": fields.get("name", ""),
+                    "type": fields.get("plan_type_name", ""),
+                    "score": "" if score is None else str(score),
+                    "status": "已提交:success" if score is None or score >= 60 else "已提交:warning",
+                    "detail": f"record={outcome.get('record_uuid', '')} source={outcome.get('source', '')}{extra}",
+                })
+                with _EMIT_LOCK:
+                    ctx.log(f"AI 实践已提交: {label}，得分 {score if score is not None else '未知'}")
+        except Exception as exc:  # noqa: BLE001
+            rows.append({
+                "course": fields.get("course_name", ""),
+                "task": fields.get("task_name", ""),
+                "plan": fields.get("name", ""),
+                "type": fields.get("plan_type_name", ""),
+                "score": "",
+                "status": "失败:error",
+                "detail": str(exc),
+            })
+            with _EMIT_LOCK:
+                ctx.log(f"任务处理失败: {label}: {exc}", "warn")
+        with _EMIT_LOCK:
+            ctx.progress_of(index, total, label, unit="个")
+    with _EMIT_LOCK:
+        ctx.step("tasks", "处理任务", "succeeded")
+    ctx.result = rows
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ urllib3>=2.5.0
 chardet>=3.0.2,<6.0.0
 typing_extensions>=4.8.0
 tenacity>=8.2.0
+Pillow>=11.0.0
 
 # 可选：自动验证码识别，安装后遇到验证码会尝试自动通过
 # 默认不安装，避免平台安装依赖时被 ddddocr 拖慢或失败

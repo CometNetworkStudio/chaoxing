@@ -2,7 +2,7 @@
   "protocol": 2,
   "id": "chaoxing",
   "name": "超星学习通",
-  "version": "3.1.3",
+  "version": "3.2.0",
   "author": "CometNetworkStudio",
   "icon": "mdi-school",
   "runtime": "python3",
@@ -20,7 +20,8 @@
     "urllib3",
     "fonttools",
     "openai",
-    "typing_extensions"
+    "typing_extensions",
+    "Pillow"
   ],
   "permissions": [
     "network",
@@ -280,6 +281,99 @@
           }
         ]
       }
+    },
+    {
+      "id": "study_tasks",
+      "name": "刷任务",
+      "description": "读取课程专题任务，预览或完成 AI 实践等计划。",
+      "params": [
+        {
+          "key": "course_ids",
+          "label": "课程",
+          "type": "text",
+          "default": "",
+          "placeholder": "课程ID:班级ID",
+          "help": "从课程或任务列表选择时自动填入"
+        },
+        {
+          "key": "plan_keys",
+          "label": "任务",
+          "type": "text",
+          "default": "",
+          "placeholder": "留空按类型选择",
+          "help": "任务标识，多个用逗号分隔；从任务列表选择时自动填入"
+        },
+        {
+          "key": "plan_types",
+          "label": "任务类型",
+          "type": "select",
+          "default": "AI实践",
+          "options": [
+            { "label": "AI实践", "value": "AI实践" },
+            { "label": "作业", "value": "作业" },
+            { "label": "章节", "value": "章节" },
+            { "label": "知识图谱", "value": "知识图谱" },
+            { "label": "线下课堂", "value": "线下课堂" },
+            { "label": "其他", "value": "其他" }
+          ],
+          "help": "未指定任务时按类型筛选"
+        },
+        {
+          "key": "limit",
+          "label": "最多任务数",
+          "type": "number",
+          "default": 1,
+          "min": 0,
+          "step": 1,
+          "help": "0 表示不限；用于小范围试跑"
+        },
+        {
+          "key": "dry_run",
+          "label": "只预览不提交",
+          "type": "switch",
+          "default": true,
+          "help": "关闭后提交图片类和文本情景对话 AI 实践（情景对话必须配置 ai_api_key）；其他类型会返回未支持"
+        },
+        {
+          "key": "ai_base_url",
+          "label": "AI 接口地址",
+          "type": "text",
+          "default": "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1",
+          "advanced": true,
+          "help": "OpenAI 兼容接口，留空使用默认"
+        },
+        {
+          "key": "ai_model",
+          "label": "AI 模型",
+          "type": "text",
+          "default": "qwen3.7-flash",
+          "advanced": true,
+          "help": "留空使用默认模型"
+        },
+        {
+          "key": "dialogue_turns",
+          "label": "对话轮数",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 8,
+          "step": 1,
+          "advanced": true,
+          "help": "情景对话发送的学生回复轮数，0 为按任务要求自动判断"
+        }
+      ],
+      "result": {
+        "type": "table",
+        "columns": [
+          { "key": "course", "label": "课程", "type": "text", "important": true },
+          { "key": "task", "label": "专题", "type": "text", "important": true },
+          { "key": "plan", "label": "任务", "type": "text", "important": true },
+          { "key": "type", "label": "类型", "type": "text" },
+          { "key": "score", "label": "得分", "type": "text" },
+          { "key": "status", "label": "结果", "type": "chip", "important": true },
+          { "key": "detail", "label": "说明", "type": "text" }
+        ]
+      }
     }
   ],
   "credentials": [
@@ -346,6 +440,13 @@
       "type": "password",
       "advanced": true,
       "help": "AI / 硅基流动使用"
+    },
+    {
+      "key": "ai_api_key",
+      "label": "AI API Key",
+      "type": "password",
+      "advanced": true,
+      "help": "OpenAI 兼容接口，用于生成 AI 实践内容；情景对话类 AI 实践必须填写"
     },
     {
       "key": "go_authorization",
@@ -425,10 +526,109 @@
     ],
     "actions": [
       "study",
-      "learning_count"
+      "learning_count",
+      "study_tasks"
+    ],
+    "views": [
+      {
+        "id": "courses",
+        "label": "课程",
+        "listing": "courses",
+        "actions": [
+          "study",
+          "learning_count",
+          "study_tasks"
+        ],
+        "param_map": {
+          "course_ids": "course_key"
+        },
+        "primary": "name"
+      },
+      {
+        "id": "tasks",
+        "label": "任务",
+        "listing": "tasks",
+        "parent": "courses",
+        "parent_map": {
+          "course_ids": "course_key"
+        },
+        "columns": [
+          {
+            "key": "task_name",
+            "label": "专题",
+            "type": "text",
+            "important": true
+          },
+          {
+            "key": "group_name",
+            "label": "阶段",
+            "type": "text"
+          },
+          {
+            "key": "name",
+            "label": "任务",
+            "type": "text",
+            "important": true
+          },
+          {
+            "key": "plan_type_name",
+            "label": "类型",
+            "type": "text"
+          },
+          {
+            "key": "progress",
+            "label": "进度",
+            "type": "progress",
+            "important": true,
+            "sort": "percent",
+            "hide_when_empty": true
+          },
+          {
+            "key": "score",
+            "label": "得分",
+            "type": "text",
+            "sort": "number"
+          },
+          {
+            "key": "status",
+            "label": "状态",
+            "type": "chip",
+            "important": true
+          },
+          {
+            "key": "end",
+            "label": "截止",
+            "type": "text"
+          }
+        ],
+        "actions": [
+          "study_tasks"
+        ],
+        "param_map": {
+          "course_ids": "course_key",
+          "plan_keys": "plan_key"
+        },
+        "primary": "name",
+        "cache_ttl": 30
+      }
     ],
     "param_map": {
       "course_ids": "course_key"
     }
+  },
+  "ui": {
+    "toolbar": [
+      {
+        "id": "tasks",
+        "type": "view",
+        "view": "tasks",
+        "scope": "course",
+        "label": "任务",
+        "icon": "mdi-clipboard-check-outline",
+        "tooltip": "查看课程任务与 AI 实践",
+        "show_label": false,
+        "priority": 10
+      }
+    ]
   }
 }
