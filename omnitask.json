@@ -336,7 +336,7 @@
           "label": "只预览不提交",
           "type": "switch",
           "default": true,
-          "help": "关闭后提交 AI 实践；执行前需在任务中选择 OpenAI 兼容格式的 AI API 凭据"
+          "help": "关闭后提交 AI 实践；执行前需在任务中选择 OpenAI 格式的 AI API 凭据"
         },
         {
           "key": "ai_model",

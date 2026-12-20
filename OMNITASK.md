@@ -18,7 +18,7 @@
 
 平台页的课程列表由 `@listing` 提供，列出来自 `get_course_list()`。进度按课程任务点完成数计算，已完成章节数单独统计。任务视图由 `@listing("tasks")` 提供，按专题展开课程计划。
 
-AI 实践支持两类：lib1 图片类（作品上传/思维导图）和 lib0 文本情景对话。`study_tasks` 在 manifest 中声明 `ai: { required: true, format: openai }`，执行前必须在 OmniTask 中选择 OpenAI 兼容格式的 AI API 凭据（自己的或共享领取的）；脚本通过 `ctx.ai.chat(...)` 调用 OmniTask AI 网关，不接触 API Key，也不读取本地 `ai_api_key` 字段。
+AI 实践支持两类：lib1 图片类（作品上传/思维导图）和 lib0 文本情景对话。`study_tasks` 在 manifest 中声明 `ai: { required: true, format: openai }`，执行前必须在 OmniTask 中选择 OpenAI 格式的 AI API 凭据（自己的或共享领取的）；脚本通过 `ctx.ai.chat(...)` 调用 OmniTask AI 网关，不接触 API Key，也不读取本地 `ai_api_key` 字段。
 
 ## 凭据
 
