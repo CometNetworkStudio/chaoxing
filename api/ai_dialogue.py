@@ -392,39 +392,16 @@ def _submit_and_evaluate(
         time.sleep(2)
 
 
-def submit_dialogue_practice(
+def _run_dialogue_attempt(
     session: requests.Session,
-    study_url: str,
-    chat=None,
-    model: str = "",
-    turns: int = 0,
+    params: dict[str, str],
+    headers: dict[str, str],
+    data: dict,
+    chat,
+    model: str,
+    total_turns: int,
     workdir: Any = None,
 ) -> dict[str, Any]:
-    """完成一个文本情景对话 AI 实践，返回分数与记录 ID。"""
-    if not callable(chat):
-        raise RuntimeError("情景对话 AI 实践必须绑定 AI API 凭据，用于调用 OmniTask AI 网关生成回复")
-    page = session.get(study_url, timeout=30, allow_redirects=True)
-    final_url = page.url
-    if "situationalDialogue" not in final_url:
-        raise RuntimeError("不是情景对话作答页")
-    parsed = urlparse(final_url)
-    query = parse_qs(parsed.query)
-    params = {
-        "courseid": (query.get("courseid") or [""])[0],
-        "clazzid": (query.get("clazzid") or [""])[0],
-        "cpi": (query.get("cpi") or [""])[0],
-        "publishRelationUuid": (query.get("publishRelationUuid") or [""])[0],
-    }
-    if not all(params.values()):
-        raise RuntimeError("情景对话链接缺少必要参数")
-    headers = _headers(final_url)
-    data = _load_data(session, params, headers)
-    if int(data.get("isAliVideoCall") or 0) or str(data.get("vrSpaceAnswerUrl") or "").strip():
-        raise RuntimeError("暂不支持视频通话或 VR 情景对话")
-    scene_chat_type = int(data.get("sceneChatType") or 0)
-    if scene_chat_type not in (0, 1, 2):
-        raise RuntimeError(f"暂不支持该情景对话模式: sceneChatType={scene_chat_type}")
-
     ai_enc = str(data.get("aiEnc") or "")
     if not ai_enc:
         raise RuntimeError("情景对话缺少 aiEnc")
@@ -434,8 +411,6 @@ def submit_dialogue_practice(
     if not record_uuid:
         record_uuid = _init_record(session, params, headers, str(data.get("scene") or ""))
         messages = [item for item in messages if item.get("role") == "assistant" and item.get("isPrologue")]
-    total_turns = max(1, int(turns)) if turns and int(turns) > 0 else _auto_turns(str(data.get("requirement") or ""))
-    total_turns = max(1, min(8, total_turns))
     remaining_turns = max(0, total_turns - existing_user_count)
     sent = 0
     for index in range(remaining_turns):
@@ -486,3 +461,92 @@ def submit_dialogue_practice(
         "messages": messages,
         "status": "已提交",
     }
+
+
+def submit_dialogue_practice(
+    session: requests.Session,
+    study_url: str,
+    chat=None,
+    model: str = "",
+    turns: int = 3,
+    min_score: float = 60.0,
+    max_attempts: int = 3,
+    workdir: Any = None,
+) -> dict[str, Any]:
+    """完成一个文本情景对话 AI 实践，支持最低分重试，返回分数与记录 ID。"""
+    if not callable(chat):
+        raise RuntimeError("情景对话 AI 实践必须绑定 AI API 凭据，用于调用 OmniTask AI 网关生成回复")
+    page = session.get(study_url, timeout=30, allow_redirects=True)
+    final_url = page.url
+    if "situationalDialogue" not in final_url:
+        raise RuntimeError("不是情景对话作答页")
+    parsed = urlparse(final_url)
+    query = parse_qs(parsed.query)
+    params = {
+        "courseid": (query.get("courseid") or [""])[0],
+        "clazzid": (query.get("clazzid") or [""])[0],
+        "cpi": (query.get("cpi") or [""])[0],
+        "publishRelationUuid": (query.get("publishRelationUuid") or [""])[0],
+    }
+    if not all(params.values()):
+        raise RuntimeError("情景对话链接缺少必要参数")
+    headers = _headers(final_url)
+    data = _load_data(session, params, headers)
+    if int(data.get("isAliVideoCall") or 0) or str(data.get("vrSpaceAnswerUrl") or "").strip():
+        raise RuntimeError("暂不支持视频通话或 VR 情景对话")
+    scene_chat_type = int(data.get("sceneChatType") or 0)
+    if scene_chat_type not in (0, 1, 2):
+        raise RuntimeError(f"暂不支持该情景对话模式: sceneChatType={scene_chat_type}")
+
+    total_turns = max(1, min(12, int(turns) if turns and int(turns) > 0 else 3))
+    # 每次重试都从最新任务数据重新初始化作答
+    min_score = float(min_score) if min_score is not None else 60.0
+    max_attempts = max(1, min(10, int(max_attempts) if max_attempts and int(max_attempts) > 0 else 3))
+    attempts = 0
+    scores: list[float] = []
+    best: dict[str, Any] | None = None
+    while attempts < max_attempts:
+        if attempts > 0:
+            data = _load_data(session, params, headers)
+            remain = data.get("remainScoreCount")
+            if remain is not None:
+                try:
+                    if int(remain) <= 0:
+                        logger.warning("平台剩余作答次数不足，停止重试")
+                        break
+                except (TypeError, ValueError):
+                    pass
+        attempts += 1
+        outcome = _run_dialogue_attempt(
+            session, params, headers, data, chat, model, total_turns, workdir=workdir
+        )
+        score = outcome.get("score")
+        if score is not None:
+            scores.append(float(score))
+        if best is None or (
+            score is not None and (best.get("score") is None or score > best.get("score"))
+        ):
+            best = outcome
+        if score is not None and score >= min_score:
+            break
+        if attempts < max_attempts:
+            logger.info(
+                "情景对话得分 {} 低于最低分 {}，准备第 {} 次尝试",
+                score if score is not None else "未知",
+                min_score,
+                attempts + 1,
+            )
+    if best is None:
+        raise RuntimeError("情景对话未完成任何一次作答")
+    result = dict(best)
+    result["source"] = "ai"
+    result["status"] = "已提交"
+    result["attempts"] = attempts
+    result["scores"] = scores
+    logger.info(
+        "AI 情景对话完成: 最佳 {} 分, 尝试 {} 次, 各次分数={}",
+        result.get("score") if result.get("score") is not None else "未知",
+        attempts,
+        scores,
+    )
+    return result

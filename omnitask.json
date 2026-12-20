@@ -305,7 +305,7 @@
           "type": "text",
           "default": "",
           "placeholder": "留空按类型选择",
-          "help": "任务标识，多个用逗号分隔；从任务列表选择时自动填入"
+          "help": "任务标识，多个用逗号分隔；从任务列表选择时自动填入，已完成任务显式选择也可重做"
         },
         {
           "key": "plan_types",
@@ -350,12 +350,34 @@
           "key": "dialogue_turns",
           "label": "对话轮数",
           "type": "number",
-          "default": 0,
-          "min": 0,
-          "max": 8,
+          "default": 3,
+          "min": 1,
+          "max": 12,
           "step": 1,
           "advanced": true,
-          "help": "情景对话发送的学生回复轮数，0 为按任务要求自动判断"
+          "help": "情景对话每次尝试发送的学生回复轮数，默认 3，可根据模型能力调整"
+        },
+        {
+          "key": "min_score",
+          "label": "最低分",
+          "type": "number",
+          "default": 60,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "advanced": true,
+          "help": "AI 实践得分低于该分数时重新作答，默认 60"
+        },
+        {
+          "key": "max_attempts",
+          "label": "最多尝试次数",
+          "type": "number",
+          "default": 3,
+          "min": 1,
+          "max": 10,
+          "step": 1,
+          "advanced": true,
+          "help": "低于最低分时最多尝试次数，默认 3"
         }
       ],
       "result": {
@@ -560,7 +582,7 @@
             "important": true
           },
           {
-            "key": "plan_type_name",
+            "key": "plan_type_label",
             "label": "类型",
             "type": "text"
           },

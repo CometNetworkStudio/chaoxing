@@ -189,6 +189,32 @@ def _expand_task(base: requests.Session, task: dict) -> list[dict]:
     return rows
 
 
+def classify_ai_plan(fields: dict, timeout: int = 20) -> str:
+    """根据作答页最终链接判断 AI 实践的具体类型。"""
+    if str(fields.get("plan_type_name") or "") != "AI实践":
+        return ""
+    try:
+        session = task_session()
+        url = get_to_study_url(
+            session,
+            str(fields.get("encrypt_task_user_id") or ""),
+            str(fields.get("encrypt_plan_id") or ""),
+        )
+        if not url:
+            return ""
+        final_url = session.get(url, timeout=timeout, allow_redirects=True).url
+        if "situationalDialogue" in final_url:
+            return "文本情景对话"
+        if "think-ladder" in final_url:
+            return "思维阶梯"
+        if "/ai-evaluate/v2/answer" in final_url:
+            return "作品上传"
+        return "其他"
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("判断 AI 实践类型失败: {}", exc)
+        return ""
+
+
 def list_plans(course_id: str, class_id: str, max_workers: int = 4) -> list[dict]:
     """展开一门课程的全部专题计划。"""
     base = SessionManager.get_session()

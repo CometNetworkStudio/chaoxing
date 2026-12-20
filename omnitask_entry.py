@@ -11,7 +11,7 @@ import builtins
 import os
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from omnitask_sdk import action, listing, serve
@@ -710,11 +710,29 @@ def tasks(ctx):
         except Exception as exc:  # noqa: BLE001
             logger.warning("读取任务计划失败: {}: {}", course.get("title", ""), exc)
             continue
+        ai_items = [item for item in plans if item["fields"].get("plan_type_name") == "AI实践"]
+        subtypes: dict[str, str] = {}
+        if ai_items:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futures = {
+                    pool.submit(task_engine.classify_ai_plan, item["fields"]): item["key"]
+                    for item in ai_items
+                }
+                for future in as_completed(futures):
+                    key = futures[future]
+                    try:
+                        subtypes[key] = future.result()
+                    except Exception:  # noqa: BLE001
+                        subtypes[key] = ""
         for item in plans:
-            item["fields"]["course_id"] = course_id
-            item["fields"]["class_id"] = clazz_id
-            item["fields"]["course_key"] = f"{course_id}:{clazz_id}"
-            item["fields"]["course_name"] = _as_text(course.get("title"))
+            fields = item["fields"]
+            sub = subtypes.get(item["key"], "")
+            base_type = _as_text(fields.get("plan_type_name"))
+            fields["plan_type_label"] = f"{base_type} / {sub}" if sub else base_type
+            fields["course_id"] = course_id
+            fields["class_id"] = clazz_id
+            fields["course_key"] = f"{course_id}:{clazz_id}"
+            fields["course_name"] = _as_text(course.get("title"))
             rows.append(item)
     return rows
 
@@ -756,9 +774,10 @@ def study_tasks(ctx) -> None:
             continue
         for item in plans:
             fields = item["fields"]
-            if fields.get("finished") == "true":
+            explicit = item["key"] in selected_keys
+            if fields.get("finished") == "true" and not explicit:
                 continue
-            if selected_keys and item["key"] not in selected_keys:
+            if selected_keys and not explicit:
                 continue
             if not selected_keys and plan_types and fields.get("plan_type_name") not in plan_types:
                 continue
@@ -842,20 +861,27 @@ def study_tasks(ctx) -> None:
                         study_url,
                         chat=ai_chat,
                         model=ai_model,
-                        turns=_as_int(ctx.params.get("dialogue_turns"), 0, 0, 8),
+                        turns=_as_int(ctx.params.get("dialogue_turns"), 3, 1, 12),
+                        min_score=_as_float(ctx.params.get("min_score"), 60, 0, 100),
+                        max_attempts=_as_int(ctx.params.get("max_attempts"), 3, 1, 10),
                         workdir=workdir,
                     )
                 else:
                     raise RuntimeError("当前版本只支持 lib1 图片类 AI 实践和文本情景对话")
                 score = outcome.get("score")
+                min_score = _as_float(ctx.params.get("min_score"), 60, 0, 100)
                 extra = f" turns={outcome.get('turns')}" if outcome.get("turns") is not None else ""
+                if outcome.get("attempts"):
+                    extra += f" attempts={outcome.get('attempts')}"
+                if outcome.get("scores"):
+                    extra += " scores=" + ",".join(str(x) for x in outcome.get("scores") or [])
                 rows.append({
                     "course": fields.get("course_name", ""),
                     "task": fields.get("task_name", ""),
                     "plan": fields.get("name", ""),
                     "type": fields.get("plan_type_name", ""),
                     "score": "" if score is None else str(score),
-                    "status": "已提交:success" if score is None or score >= 60 else "已提交:warning",
+                    "status": "已提交:success" if score is None or score >= min_score else "已提交:warning",
                     "detail": f"record={outcome.get('record_uuid', '')} source={outcome.get('source', '')}{extra}",
                 })
                 with _EMIT_LOCK:
