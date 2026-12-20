@@ -190,9 +190,18 @@ def _expand_task(base: requests.Session, task: dict) -> list[dict]:
 
 
 def classify_ai_plan(fields: dict, timeout: int = 20) -> str:
-    """根据作答页最终链接判断 AI 实践的具体类型。"""
+    """判断 AI 实践的具体类型；常见题型先按名称识别，其余再请求作答页确认。"""
     if str(fields.get("plan_type_name") or "") != "AI实践":
         return ""
+    name = str(fields.get("name") or "")
+    if any(key in name for key in ("思维阶梯", "四阶训练")):
+        return "思维阶梯"
+    if any(key in name for key in ("作品上传", "思维导图", "分析报告")):
+        return "作品上传"
+    if any(key in name for key in ("情景对话", "AI互动", "对话", "回应不同观点")):
+        return "文本情景对话"
+    if name.startswith(('用"', "用“")):
+        return "文本情景对话"
     try:
         session = task_session()
         url = get_to_study_url(
@@ -202,7 +211,10 @@ def classify_ai_plan(fields: dict, timeout: int = 20) -> str:
         )
         if not url:
             return ""
-        final_url = session.get(url, timeout=timeout, allow_redirects=True).url
+        response = session.get(url, timeout=timeout, allow_redirects=False)
+        final_url = response.headers.get("Location") or url
+        if response.status_code < 400 and "Location" not in response.headers and "situationalDialogue" not in final_url and "/ai-evaluate/v2/answer" not in final_url:
+            final_url = session.get(url, timeout=timeout, allow_redirects=True).url
         if "situationalDialogue" in final_url:
             return "文本情景对话"
         if "think-ladder" in final_url:

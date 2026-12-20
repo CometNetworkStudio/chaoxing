@@ -713,7 +713,7 @@ def tasks(ctx):
         ai_items = [item for item in plans if item["fields"].get("plan_type_name") == "AI实践"]
         subtypes: dict[str, str] = {}
         if ai_items:
-            with ThreadPoolExecutor(max_workers=4) as pool:
+            with ThreadPoolExecutor(max_workers=8) as pool:
                 futures = {
                     pool.submit(task_engine.classify_ai_plan, item["fields"]): item["key"]
                     for item in ai_items
