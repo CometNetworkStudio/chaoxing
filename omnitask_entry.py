@@ -18,7 +18,7 @@ from omnitask_sdk import action, listing, serve
 from omnitask_sdk.context import CancelledError
 
 import api.base as base
-from api import ai_dialogue, ai_practice, task_engine
+from api import ai_debate, ai_dialogue, ai_practice, ai_think_ladder, task_engine
 from api.answer import DummyTiku, Tiku
 from api.logger import logger
 
@@ -827,10 +827,12 @@ def study_tasks(ctx) -> None:
                 kind = "未知"
                 if "situationalDialogue" in final_url:
                     kind = "情景对话"
-                elif "/ai-evaluate/v2/answer" in final_url:
-                    kind = "AI实践作答页"
                 elif "think-ladder" in final_url:
                     kind = "思维阶梯"
+                elif "studebatetheme" in final_url or "stuaskAndQ" in final_url:
+                    kind = "思辨擂台"
+                elif "/ai-evaluate/v2/answer" in final_url:
+                    kind = "AI实践作答页"
                 rows.append({
                     "course": fields.get("course_name", ""),
                     "task": fields.get("task_name", ""),
@@ -847,13 +849,21 @@ def study_tasks(ctx) -> None:
                 final_url = response.url
                 workdir = Path(os.getenv("OMNITASK_WORKDIR") or ".")
                 ai_model = _as_text(ctx.params.get("ai_model"))
-                if "/ai-evaluate/v2/answer" in final_url:
-                    outcome = ai_practice.submit_image_practice(
+                if "think-ladder" in final_url:
+                    outcome = ai_think_ladder.submit_think_ladder_practice(
                         session,
                         study_url,
-                        workdir=workdir,
                         chat=ai_chat,
                         model=ai_model,
+                        workdir=workdir,
+                    )
+                elif "studebatetheme" in final_url or "stuaskAndQ" in final_url:
+                    outcome = ai_debate.submit_debate_practice(
+                        session,
+                        study_url,
+                        chat=ai_chat,
+                        model=ai_model,
+                        workdir=workdir,
                     )
                 elif "situationalDialogue" in final_url:
                     outcome = ai_dialogue.submit_dialogue_practice(
@@ -866,11 +876,23 @@ def study_tasks(ctx) -> None:
                         max_attempts=_as_int(ctx.params.get("max_attempts"), 3, 1, 10),
                         workdir=workdir,
                     )
+                elif "/ai-evaluate/v2/answer" in final_url:
+                    outcome = ai_practice.submit_practice(
+                        session,
+                        study_url,
+                        workdir=workdir,
+                        chat=ai_chat,
+                        model=ai_model,
+                    )
                 else:
-                    raise RuntimeError("当前版本只支持 lib1 图片类 AI 实践和文本情景对话")
+                    raise RuntimeError("当前版本不支持该 AI 实践作答页")
                 score = outcome.get("score")
                 min_score = _as_float(ctx.params.get("min_score"), 60, 0, 100)
                 extra = f" turns={outcome.get('turns')}" if outcome.get("turns") is not None else ""
+                if outcome.get("steps") is not None:
+                    extra += f" steps={outcome.get('steps')}"
+                if outcome.get("rounds") is not None:
+                    extra += f" rounds={outcome.get('rounds')}"
                 if outcome.get("attempts"):
                     extra += f" attempts={outcome.get('attempts')}"
                 if outcome.get("scores"):
